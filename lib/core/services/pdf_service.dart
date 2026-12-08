@@ -868,13 +868,26 @@ class PdfService {
         crossAxisAlignment: pw.CrossAxisAlignment.stretch,
         children: <pw.Widget>[
           pw.Row(
-            crossAxisAlignment: pw.CrossAxisAlignment.start,
+            mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
+            crossAxisAlignment: pw.CrossAxisAlignment.center,
             children: <pw.Widget>[
-              pw.Expanded(child: _arabicIdentityBlock()),
-              pw.SizedBox(width: 6),
-              _logoBlock(),
-              pw.SizedBox(width: 6),
-              pw.Expanded(child: _englishIdentityBlock()),
+              pw.Expanded(
+                flex: 3,
+                child: pw.Container(
+                  alignment: pw.Alignment.centerRight,
+                  child: _arabicIdentityBlock(),
+                ),
+              ),
+              pw.SizedBox(width: 2),
+              pw.Expanded(flex: 2, child: pw.Center(child: _logoBlock())),
+              pw.SizedBox(width: 2),
+              pw.Expanded(
+                flex: 3,
+                child: pw.Container(
+                  alignment: pw.Alignment.centerLeft,
+                  child: _englishIdentityBlock(),
+                ),
+              ),
             ],
           ),
           pw.SizedBox(height: 3),
@@ -907,8 +920,10 @@ class PdfService {
   }
 
   pw.Widget _arabicIdentityBlock() {
+    // `stretch` يجعل كل سطر يملأ عرض العمود ثم يلتصق بالحافة اليمنى عبر
+    // `TextAlign.right`، فلا تبقى فجوة بين النص وحد الترويسة الأيمن.
     return pw.Column(
-      crossAxisAlignment: pw.CrossAxisAlignment.start,
+      crossAxisAlignment: pw.CrossAxisAlignment.stretch,
       children: <pw.Widget>[
         pw.Text(
           'مصنع رواء للمياه المعدنيه والمشروبات الغازيه',
@@ -954,45 +969,52 @@ class PdfService {
   }
 
   pw.Widget _englishIdentityBlock() {
-    return pw.Column(
-      crossAxisAlignment: pw.CrossAxisAlignment.start,
-      children: <pw.Widget>[
-        pw.Text(
-          factoryEnglishAddress,
-          textDirection: pw.TextDirection.ltr,
-          style: pw.TextStyle(
-            color: _pdfText,
-            fontSize: 7,
-            fontWeight: pw.FontWeight.bold,
+    return pw.Directionality(
+      textDirection: pw.TextDirection.ltr,
+      child: pw.Column(
+        crossAxisAlignment: pw.CrossAxisAlignment.stretch,
+        children: <pw.Widget>[
+          pw.Text(
+            factoryEnglishAddress,
+            textAlign: pw.TextAlign.left,
+            textDirection: pw.TextDirection.ltr,
+            style: pw.TextStyle(
+              color: _pdfText,
+              fontSize: 7,
+              fontWeight: pw.FontWeight.bold,
+            ),
           ),
-        ),
-        pw.SizedBox(height: 2),
-        pw.Text(
-          factoryEnglishTele,
-          textDirection: pw.TextDirection.ltr,
-          style: pw.TextStyle(color: _pdfText, fontSize: 6.6),
-        ),
-        pw.Text(
-          factoryEnglishMob,
-          textDirection: pw.TextDirection.ltr,
-          style: pw.TextStyle(color: _pdfText, fontSize: 6.6),
-        ),
-        pw.Text(
-          factoryEnglishPoBox,
-          textDirection: pw.TextDirection.ltr,
-          style: pw.TextStyle(color: _pdfText, fontSize: 6.6),
-        ),
-      ],
+          pw.SizedBox(height: 2),
+          pw.Text(
+            factoryEnglishTele,
+            textAlign: pw.TextAlign.left,
+            textDirection: pw.TextDirection.ltr,
+            style: pw.TextStyle(color: _pdfText, fontSize: 6.6),
+          ),
+          pw.Text(
+            factoryEnglishMob,
+            textAlign: pw.TextAlign.left,
+            textDirection: pw.TextDirection.ltr,
+            style: pw.TextStyle(color: _pdfText, fontSize: 6.6),
+          ),
+          pw.Text(
+            factoryEnglishPoBox,
+            textAlign: pw.TextAlign.left,
+            textDirection: pw.TextDirection.ltr,
+            style: pw.TextStyle(color: _pdfText, fontSize: 6.6),
+          ),
+        ],
+      ),
     );
   }
 
   pw.Widget _logoBlock() {
     return pw.SizedBox(
-      width: 80,
+      width: 70,
       child: pw.Column(
         mainAxisSize: pw.MainAxisSize.min,
         children: <pw.Widget>[
-          _logoWidget(width: 56, height: 44),
+          _logoWidget(width: 52, height: 41),
           pw.SizedBox(height: 1),
           pw.Text(
             brandSlogan,
@@ -1248,14 +1270,23 @@ class PdfService {
       return pw.SizedBox();
     }
     final _ErpField field = fields[index];
+    // الصف يُرسم بترتيب RTL، لذا يُوضع اسم الحقل أولًا ليجاور الحد الأيمن.
     return pw.Padding(
       padding: const pw.EdgeInsets.symmetric(horizontal: 4, vertical: 2.6),
       child: pw.Row(
         crossAxisAlignment: pw.CrossAxisAlignment.start,
         children: <pw.Widget>[
+          pw.Text(
+            '${field.label} :',
+            textAlign: pw.TextAlign.right,
+            textDirection: pw.TextDirection.rtl,
+            style: pw.TextStyle(color: _pdfMuted, fontSize: 6.8),
+          ),
+          pw.SizedBox(width: 4),
           pw.Expanded(
             child: pw.Text(
               field.value,
+              textAlign: pw.TextAlign.right,
               maxLines: 2,
               overflow: pw.TextOverflow.clip,
               textDirection: pw.TextDirection.rtl,
@@ -1265,12 +1296,6 @@ class PdfService {
                 fontWeight: pw.FontWeight.bold,
               ),
             ),
-          ),
-          pw.SizedBox(width: 4),
-          pw.Text(
-            '${field.label} :',
-            textDirection: pw.TextDirection.rtl,
-            style: pw.TextStyle(color: _pdfMuted, fontSize: 6.8),
           ),
         ],
       ),
@@ -1294,12 +1319,22 @@ class PdfService {
                   horizontal: 4,
                   vertical: 3,
                 ),
+                // الصف يُرسم بترتيب RTL، لذا يُوضع اسم الحقل أولًا ليجاور
+                // الحد الأيمن وتأتي القيمة بعده إلى اليسار (كما في السندات).
                 child: pw.Row(
                   crossAxisAlignment: pw.CrossAxisAlignment.start,
                   children: <pw.Widget>[
+                    pw.Text(
+                      '${field.label} :',
+                      textAlign: pw.TextAlign.right,
+                      textDirection: pw.TextDirection.rtl,
+                      style: pw.TextStyle(color: _pdfMuted, fontSize: 6.6),
+                    ),
+                    pw.SizedBox(width: 4),
                     pw.Expanded(
                       child: pw.Text(
                         field.value,
+                        textAlign: pw.TextAlign.right,
                         maxLines: 1,
                         overflow: pw.TextOverflow.clip,
                         textDirection: pw.TextDirection.rtl,
@@ -1309,12 +1344,6 @@ class PdfService {
                           fontWeight: pw.FontWeight.bold,
                         ),
                       ),
-                    ),
-                    pw.SizedBox(width: 3),
-                    pw.Text(
-                      '${field.label} :',
-                      textDirection: pw.TextDirection.rtl,
-                      style: pw.TextStyle(color: _pdfMuted, fontSize: 6.6),
                     ),
                   ],
                 ),

@@ -11,6 +11,7 @@ import '../../../inventory/data/models/item_model.dart';
 import '../../../inventory/presentation/providers/inventory_provider.dart';
 import '../../../transactions/data/models/transaction_model.dart';
 import '../../../transactions/presentation/screens/voucher_preview_screen.dart';
+import '../../../transactions/presentation/widgets/edit_transaction_dialog.dart';
 import '../../../warehouses/data/models/warehouse_model.dart';
 import '../../../warehouses/presentation/providers/warehouse_provider.dart';
 import '../../data/models/report_models.dart';
@@ -124,6 +125,31 @@ class _TransactionsArchiveScreenState extends State<TransactionsArchiveScreen> {
             item: effectiveItem,
           ),
         ),
+      ),
+    );
+  }
+
+  /// يفتح حوار تعديل السند ثم يحدّث السجل فورًا بعد الحفظ.
+  Future<void> _openEditDialog(TransactionModel transaction) async {
+    final InventoryProvider inventoryProvider = context
+        .read<InventoryProvider>();
+    final ReportsProvider reportsProvider = context.read<ReportsProvider>();
+    final ScaffoldMessengerState messenger = ScaffoldMessenger.of(context);
+
+    final bool? saved = await EditTransactionDialog.show(
+      context,
+      transaction: transaction,
+      availableStock: inventoryProvider.quantityFor(transaction.warehouseId),
+      item: inventoryProvider.item,
+    );
+
+    if (!mounted || saved != true) {
+      return;
+    }
+    await reportsProvider.loadReportsDataAfterEdit();
+    messenger.showSnackBar(
+      const SnackBar(
+        content: Text('تم تحديث بيانات السند وتعديل رصيد المخزن بنجاح.'),
       ),
     );
   }
@@ -250,14 +276,35 @@ class _TransactionsArchiveScreenState extends State<TransactionsArchiveScreen> {
                     ),
                   ),
                   const SizedBox(height: 18),
-                  ElevatedButton.icon(
-                    key: const Key('archive_print_voucher_button'),
-                    onPressed: () {
-                      Navigator.of(sheetContext).pop();
-                      _openVoucherPdf(transaction);
-                    },
-                    icon: const Icon(Icons.picture_as_pdf_rounded, size: 19),
-                    label: const Text('معاينة وطباعة السند PDF'),
+                  Row(
+                    children: <Widget>[
+                      Expanded(
+                        child: ElevatedButton.icon(
+                          key: const Key('archive_print_voucher_button'),
+                          onPressed: () {
+                            Navigator.of(sheetContext).pop();
+                            _openVoucherPdf(transaction);
+                          },
+                          icon: const Icon(
+                            Icons.picture_as_pdf_rounded,
+                            size: 19,
+                          ),
+                          label: const Text('معاينة وطباعة السند PDF'),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: OutlinedButton.icon(
+                          key: const Key('archive_edit_voucher_button'),
+                          onPressed: () {
+                            Navigator.of(sheetContext).pop();
+                            _openEditDialog(transaction);
+                          },
+                          icon: const Icon(Icons.edit_rounded, size: 19),
+                          label: const Text('تعديل بيانات السند'),
+                        ),
+                      ),
+                    ],
                   ),
                 ],
               ),

@@ -20,6 +20,7 @@ class ReportsProvider extends ChangeNotifier {
 
   TransactionProvider? _transactionProvider;
   int? _lastSeenTransactionId;
+  int _lastSeenRevision = 0;
 
   List<TransactionModel> _transactions = <TransactionModel>[];
   List<RepresentativeSummary> _representatives = <RepresentativeSummary>[];
@@ -150,11 +151,24 @@ class ReportsProvider extends ChangeNotifier {
     _transactionProvider?.removeListener(_handleTransactionsChanged);
     _transactionProvider = provider..addListener(_handleTransactionsChanged);
     _lastSeenTransactionId = provider.lastCreatedTransaction?.id;
+    _lastSeenRevision = provider.dataRevision;
   }
 
   void _handleTransactionsChanged() {
-    final TransactionModel? latest =
-        _transactionProvider?.lastCreatedTransaction;
+    final TransactionProvider? provider = _transactionProvider;
+    if (provider == null) {
+      return;
+    }
+
+    // تعديل سند قائم لا ينشئ سندًا جديدًا، لذلك يُتابع برقم الإصدار.
+    if (provider.dataRevision != _lastSeenRevision) {
+      _lastSeenRevision = provider.dataRevision;
+      _lastSeenTransactionId = provider.lastCreatedTransaction?.id;
+      unawaited(loadReportsData(showLoader: false));
+      return;
+    }
+
+    final TransactionModel? latest = provider.lastCreatedTransaction;
     if (latest == null || latest.id == _lastSeenTransactionId) {
       return;
     }
@@ -283,6 +297,9 @@ class ReportsProvider extends ChangeNotifier {
 
   /// تحديث سريع دون شاشة تحميل كاملة.
   Future<void> refresh() => loadReportsData(showLoader: false);
+
+  /// يعيد تحميل السجل والتقارير بعد تعديل سند قائم.
+  Future<void> loadReportsDataAfterEdit() => loadReportsData(showLoader: false);
 
   // ---------------------------------------------------------------------------
   // كشف مسحوبات المندوب

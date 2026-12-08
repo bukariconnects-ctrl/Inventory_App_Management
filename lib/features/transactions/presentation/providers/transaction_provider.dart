@@ -19,6 +19,7 @@ class TransactionProvider extends ChangeNotifier {
   bool _isSubmitting = false;
   String? _errorMessage;
   TransactionModel? _lastCreatedTransaction;
+  int _dataRevision = 0;
 
   List<TransactionModel> _pendingTransactions = <TransactionModel>[];
   bool _isLoadingPending = false;
@@ -33,6 +34,9 @@ class TransactionProvider extends ChangeNotifier {
 
   /// آخر سند تم حفظه بنجاح.
   TransactionModel? get lastCreatedTransaction => _lastCreatedTransaction;
+
+  /// رقم إصدار يتغيّر مع كل تعديل على سند قائم (ليعيد التقرير تحميله).
+  int get dataRevision => _dataRevision;
 
   /// السندات المعلقة بانتظار الاعتماد (الأحدث أولًا).
   List<TransactionModel> get pendingTransactions =>
@@ -137,6 +141,56 @@ class TransactionProvider extends ChangeNotifier {
         notes: _clean(notes),
       );
     });
+  }
+
+  // ---------------------------------------------------------------------------
+  // تعديل سندات
+  // ---------------------------------------------------------------------------
+
+  /// يعدّل كمية/بيانات سند منفّذ ويضبط رصيد المخزن بالفارق ذرّيًا.
+  ///
+  /// عند تجاوز الرصيد تُعاد `null` وتُضبط [errorMessage] برسالة عربية واضحة.
+  /// بعد النجاح تُحدَّث الأرصدة وتُعاد تحميل التقارير والسجل.
+  Future<TransactionModel?> updateTransactionDetails({
+    required int transactionId,
+    required int newQuantity,
+    String? partyName,
+    String? orderReference,
+    String? vehicleNumber,
+    String? notes,
+  }) async {
+    _isSubmitting = true;
+    _errorMessage = null;
+    notifyListeners();
+
+    try {
+      final TransactionModel updated = await _repository.updateTransaction(
+        transactionId: transactionId,
+        newQuantity: newQuantity,
+        partyName: _clean(partyName),
+        orderReference: _clean(orderReference),
+        vehicleNumber: _clean(vehicleNumber),
+        notes: _clean(notes),
+      );
+      _dataRevision++;
+      await _inventoryProvider?.refresh();
+      return updated;
+    } on InsufficientStockException catch (error) {
+      _errorMessage =
+          'لا يمكن حفظ التعديل: رصيد المخزن لا يكفي. المتاح '
+          '${error.availableQuantity} كرتون والنقص ${error.shortage} كرتون.';
+      return null;
+    } on ArgumentError catch (error) {
+      _errorMessage = error.message?.toString() ?? 'بيانات التعديل غير صحيحة.';
+      return null;
+    } catch (error) {
+      debugPrint('TransactionProvider.updateTransactionDetails: $error');
+      _errorMessage = 'تعذر حفظ التعديل. حاول مرة أخرى.';
+      return null;
+    } finally {
+      _isSubmitting = false;
+      notifyListeners();
+    }
   }
 
   // ---------------------------------------------------------------------------

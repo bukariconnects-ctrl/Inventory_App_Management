@@ -212,6 +212,100 @@ class TransactionRepository {
   }
 
   // ---------------------------------------------------------------------------
+  // تعديل السندات المنفذة
+  // ---------------------------------------------------------------------------
+
+  /// يعدّل بيانات سند منفّذ ويضبط رصيد المخزن بالفارق ذرّيًا.
+  ///
+  /// [newQuantity] الكمية الجديدة بالكراتين؛ يُحسب الفارق عن الكمية القديمة
+  /// ويُطبَّق على الرصيد باتجاه نوع الحركة (زيادة للاستلام، خصم للصرف والتالف).
+  /// السندات المعلقة/المرفوضة غير قابلة للتعديل لأنها لا تؤثر على الرصيد.
+  ///
+  /// يرمي [InsufficientStockException] إذا كان التعديل سيُخرج الرصيد سالبًا.
+  Future<TransactionModel> updateTransaction({
+    required int transactionId,
+    required int newQuantity,
+    String? partyName,
+    String? orderReference,
+    String? vehicleNumber,
+    String? notes,
+  }) async {
+    _validatePositiveQuantity(newQuantity);
+    final Database db = await _helper.database;
+
+    return db.transaction<TransactionModel>((Transaction txn) async {
+      final List<Map<String, Object?>> rows = await txn.query(
+        DatabaseTables.transactions,
+        where: 'id = ?',
+        whereArgs: <Object?>[transactionId],
+        limit: 1,
+      );
+      if (rows.isEmpty) {
+        throw ArgumentError('السند المطلوب غير موجود.');
+      }
+
+      final TransactionModel current = TransactionModel.fromMap(rows.first);
+      if (current.isPending) {
+        throw ArgumentError(
+          'لا يمكن تعديل سند بانتظار الاعتماد؛ اعتمده أو ارفضه أولًا.',
+        );
+      }
+      if (current.isRejected) {
+        throw ArgumentError('لا يمكن تعديل سند مرفوض.');
+      }
+
+      final int stockDelta =
+          _signedQuantityFor(current.transactionType, newQuantity) -
+          _signedQuantity(current);
+      final int currentBalance = await _currentQuantity(
+        txn,
+        current.warehouseId,
+        current.itemId,
+      );
+      final int newBalance = currentBalance + stockDelta;
+      if (newBalance < 0) {
+        final int shortfall = stockDelta < 0 ? -stockDelta : stockDelta;
+        throw InsufficientStockException(
+          availableQuantity: currentBalance,
+          requestedQuantity: currentBalance + shortfall,
+          warehouseId: current.warehouseId,
+          itemId: current.itemId,
+          operationType: current.transactionType,
+        );
+      }
+
+      final Map<String, Object?> changes = <String, Object?>{
+        'quantity': newQuantity,
+        'party_name': _cleanOptional(partyName),
+        'order_reference': _cleanOptional(orderReference),
+        'vehicle_number': _cleanOptional(vehicleNumber),
+        'notes': _cleanOptional(notes),
+      };
+      await txn.update(
+        DatabaseTables.transactions,
+        changes,
+        where: 'id = ?',
+        whereArgs: <Object?>[transactionId],
+      );
+
+      if (stockDelta != 0) {
+        await _setQuantity(
+          txn,
+          warehouseId: current.warehouseId,
+          itemId: current.itemId,
+          newQuantity: newBalance,
+          updatedAt: DateTime.now(),
+        );
+      }
+
+      return TransactionModel.fromMap(<String, Object?>{
+        ...current.toMap(includeId: true),
+        ...changes,
+      });
+    });
+  }
+
+  // ---------------------------------------------------------------------------
   // الطلبات المعلقة ودورة الاعتماد
   // ---------------------------------------------------------------------------
 
@@ -1006,11 +1100,21 @@ class TransactionRepository {
 
   /// أثر الحركة على الرصيد: موجب للاستلام والتسوية، سالب للصرف والتالف.
   int _signedQuantity(TransactionModel transaction) {
-    if (transaction.transactionType == TransactionTypes.inbound ||
-        transaction.transactionType == TransactionTypes.adjustment) {
-      return transaction.quantity;
+    return _signedQuantityFor(
+      transaction.transactionType,
+      transaction.quantity,
+    );
+  }
+
+  /// أثر كمية على الرصيد حسب نوع الحركة (تسوية العجز تُبقى سالبة).
+  int _signedQuantityFor(String transactionType, int quantity) {
+    if (transactionType == TransactionTypes.adjustment) {
+      return quantity;
     }
-    return -transaction.quantity.abs();
+    if (transactionType == TransactionTypes.inbound) {
+      return quantity;
+    }
+    return -quantity.abs();
   }
 
   /// الرصيد الحالي، أو صفر إذا لم يكن للصنف سجل رصيد في هذا المخزن بعد.
